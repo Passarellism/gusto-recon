@@ -1,0 +1,9 @@
+emp_id,name,tc_reg,tc_ot,pr_reg,pr_ot,expected_pay,payroll_pay,status
+E1001,Maya Okafor,78.00,4.00,82,0,1848.00,1804.00,flagged
+E1002,Jonas Reyes,62.00,0.00,62,0,930.00,930.00,matches
+E1003,Priya Nair,74.50,1.50,76,0,1650.13,1634.00,flagged
+E1004,Tom Alvarez,75.00,1.00,75,1,1224.00,1224.00,matches
+E1005,Keisha Boyd-Lang,57.00,0.00,57,0,798.00,798.00,flagged
+E1006,Luis Ortega,73.00,0.00,73,0,1460.00,1460.00,flagged
+E1007,Dana Whitfield,40.00,0.00,22,0,660.00,363.00,flagged
+E1008,Sam Patel,0.00,0.00,80,0,0.00,1440.00,flagged

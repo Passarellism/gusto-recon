@@ -1,0 +1,5 @@
+source,emp_id,check,detail
+time_clock,E1005,id_format,e1005
+time_clock,E1005,id_format,e1005
+time_clock,E1006,duplicate,2026-10-05
+gl_mapping,,header,Header 'wage expense account' renamed to 'wage_expense_account'

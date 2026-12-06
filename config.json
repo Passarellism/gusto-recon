@@ -1,0 +1,41 @@
+{
+  "_note": "Rules and settings for the reconciliation. Change these, not the code, for a new state, location or GL account. The pay period is chosen on the command line (--period), not here. See README for what each setting means.",
+  "data_dir": "data",
+  "output_dir": "output",
+  "pay_period_days": 14,
+  "file_names": {
+    "time_clock": "time_clock.csv",
+    "payroll": "payroll_register.csv",
+    "gl_mapping": "gl_mapping.csv"
+  },
+  "schemas": {
+    "time_clock": {
+      "columns": {
+        "emp_id": "id", "name": "text", "location": "text", "week_start": "date",
+        "total_hours": "decimal", "max_daily_hours": "decimal"
+      },
+      "allowed": { "location": ["DEN", "ATL"] }
+    },
+    "payroll": {
+      "columns": {
+        "emp_id": "id", "name": "text", "state": "text", "dept": "text", "rate": "positive",
+        "reg_hours": "decimal", "ot_hours": "decimal", "status": "text"
+      },
+      "allowed": { "state": ["CO", "GA"] }
+    },
+    "gl_mapping": {
+      "columns": { "location": "text", "dept": "text", "wage_expense_account": "text" },
+      "allowed": { "location": ["DEN", "ATL"] }
+    }
+  },
+  "state_to_location": { "CO": "DEN", "GA": "ATL" },
+  "overtime": {
+    "weekly_threshold_hours": 40,
+    "multiplier": "1.5",
+    "daily_threshold_hours_by_state": { "CO": 12 },
+    "_overlap_rule": "Assumption (not in assignment): when daily and weekly OT both apply in a week, OT = max(daily OT, weekly OT) so no hour counts twice."
+  },
+  "limits": { "max_daily_hours": 24, "max_weekly_hours": 168 },
+  "rounding": "ROUND_HALF_UP",
+  "wages_payable_account": "2100"
+}

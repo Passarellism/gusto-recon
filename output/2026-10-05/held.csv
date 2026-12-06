@@ -1,0 +1,3 @@
+emp_id,name,amount,reason
+E1007,Dana Whitfield,297.00,"18 hrs recorded in week(s) starting after the 2026-10-09 termination date. Either the hours were worked (must be paid, termination date is wrong) or the clock was not deactivated."
+E1008,Sam Patel,1440.00,"Paid 80 hrs in payroll with no time-clock records to support them. Department 'Prep' at ATL has no wage expense account, so this pay cannot be posted."

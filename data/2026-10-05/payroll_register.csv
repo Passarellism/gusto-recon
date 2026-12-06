@@ -1,0 +1,9 @@
+emp_id,name,state,dept,rate,reg_hours,ot_hours,status
+E1001,Maya Okafor,CO,Kitchen,22,82,0,Active
+E1002,Jonas Reyes,CO,FOH,15,62,0,Active
+E1003,Priya Nair,CO,Kitchen,21.5,76,0,Active
+E1004,Tom Alvarez,GA,Kitchen,16,75,1,Active
+E1005,Keisha Boyd-Lang,GA,FOH,14,57,0,Active
+E1006,Luis Ortega,GA,Kitchen,20,73,0,Active
+E1007,Dana Whitfield,CO,FOH,16.5,22,0,Terminated 2026-10-09
+E1008,Sam Patel,GA,Prep,18,80,0,Active
