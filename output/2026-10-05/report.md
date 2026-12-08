@@ -1,6 +1,6 @@
 # Reconciliation report
 
-Pay period 2026-10-05 to 2026-10-18. Generated 2026-12-06 16:16.
+Pay period 2026-10-05 to 2026-10-18. Generated 2026-12-08 15:50.
 
 2 of 8 employees match with no issues: Jonas Reyes, Tom Alvarez.
 
@@ -21,10 +21,10 @@ Pay period 2026-10-05 to 2026-10-18. Generated 2026-12-06 16:16.
 
 | emp_id   | name             | issue         | classification                | dollar_effect   | reasoning                                                                                                                                                                           |
 |:---------|:-----------------|:--------------|:------------------------------|:----------------|:------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| E1001    | Maya Okafor      | weekly_ot     | Configuration issue           | 44.00           | Total hours match (82), but payroll paid 0 OT hrs vs 4 expected: hours over 40 in a week were paid as regular. Hours imported correctly, so the pay setup is the likely cause.      |
-| E1003    | Priya Nair       | daily_ot      | Product or integration gap    | 16.13           | CO requires OT for hours over 12 in a day (13.5 hrs in week of 2026-10-05), but the sync sends only weekly totals, so payroll cannot see or apply daily OT.                         |
+| E1001    | Maya Okafor      | weekly_ot     | Configuration issue           | 44.00           | Total hours match (82), but 4 hrs over 40 in a week were paid as regular (payroll paid 0 OT hrs vs 4 expected). Hours imported correctly, so the pay setup is the likely cause.     |
+| E1003    | Priya Nair       | daily_ot      | Product or integration gap    | 16.13           | CO requires OT for hours over 12 in a day (13.5 hrs in week of 2026-10-05; 1.5 hrs of daily OT), but the sync sends only weekly totals, so payroll cannot see or apply daily OT.    |
 | E1005    | Keisha Boyd-Lang | name          | Data issue                    | 0.00            | Name differs between systems ('Keisha Boyd' vs 'Keisha Boyd-Lang'). Matched on ID; pay is not affected.                                                                             |
-| E1005    | Keisha Boyd-Lang | id_format     | Data issue                    | 0.00            | Time-clock ID 'e1005' differs from payroll format; normalized to E1005 to match. Pay not affected.                                                                                  |
+| E1005    | Keisha Boyd-Lang | id_format     | Data issue                    | 0.00            | Time-clock ID 'e1005' differs from the standard format; normalized to E1005 to match. Pay not affected.                                                                             |
 | E1006    | Luis Ortega      | duplicate     | Data issue                    | 0.00            | Week of 2026-10-05 appears 2 times in the time-clock export; counted once. Pay not affected.                                                                                        |
 | E1007    | Dana Whitfield   | post_term     | Decision needed from customer | 297.00          | 18 hrs recorded in week(s) starting after the 2026-10-09 termination date. Either the hours were worked (must be paid, termination date is wrong) or the clock was not deactivated. |
 | E1008    | Sam Patel        | payroll_only  | Decision needed from customer | -1440.00        | Paid 80 hrs in payroll with no time-clock records to support them.                                                                                                                  |

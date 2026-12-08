@@ -11,29 +11,24 @@
   "schemas": {
     "time_clock": {
       "columns": {
-        "emp_id": "id", "name": "text", "location": "text", "week_start": "date",
+        "emp_id": "id", "name": "text", "location": "location", "week_start": "date",
         "total_hours": "decimal", "max_daily_hours": "decimal"
-      },
-      "allowed": { "location": ["DEN", "ATL"] }
+      }
     },
     "payroll": {
       "columns": {
-        "emp_id": "id", "name": "text", "state": "text", "dept": "text", "rate": "positive",
+        "emp_id": "id", "name": "text", "state": "state", "dept": "text", "rate": "positive",
         "reg_hours": "decimal", "ot_hours": "decimal", "status": "text"
-      },
-      "allowed": { "state": ["CO", "GA"] }
+      }
     },
     "gl_mapping": {
-      "columns": { "location": "text", "dept": "text", "wage_expense_account": "text" },
-      "allowed": { "location": ["DEN", "ATL"] }
+      "columns": { "location": "location", "dept": "text", "wage_expense_account": "text" }
     }
   },
-  "state_to_location": { "CO": "DEN", "GA": "ATL" },
-  "overtime": {
-    "weekly_threshold_hours": 40,
-    "multiplier": "1.5",
-    "daily_threshold_hours_by_state": { "CO": 12 },
-    "_overlap_rule": "Assumption (not in assignment): when daily and weekly OT both apply in a week, OT = max(daily OT, weekly OT) so no hour counts twice."
+  "_states_note": "One entry per state; allowed states and locations are built from here. daily_ot_hours null = no daily rule. When daily and weekly OT both apply in a week, OT = max(daily, weekly): the larger payment applies (Colorado COMPS Order Rule 4.1.2).",
+  "states": {
+    "CO": { "locations": ["DEN"], "weekly_ot_hours": 40, "daily_ot_hours": 12, "ot_multiplier": "1.5" },
+    "GA": { "locations": ["ATL"], "weekly_ot_hours": 40, "daily_ot_hours": null, "ot_multiplier": "1.5" }
   },
   "limits": { "max_daily_hours": 24, "max_weekly_hours": 168 },
   "rounding": "ROUND_HALF_UP",

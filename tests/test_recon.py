@@ -1,4 +1,5 @@
 """Each known trap in the data is a test. Targets come from docs/expected_results.md (worked by hand)."""
+import copy
 import json
 import shutil
 import sys
@@ -15,23 +16,23 @@ import recon  # noqa: E402
 PERIOD = date(2026, 10, 5)
 DATA = ROOT / "data" / "2026-10-05"
 CFG = json.loads((ROOT / "config.json").read_text())
-OT = CFG["overtime"]
+RULES, _ = recon.state_rules(CFG)
 TC_HEADER = "emp_id,name,location,week_start,total_hours,max_daily_hours\n"
 PR_HEADER = "emp_id,name,state,dept,rate,reg_hours,ot_hours,status\n"
 
 
-def run(data_dir=DATA):
-    return recon.reconcile(CFG, PERIOD, data_dir)
+def run(data_dir=DATA, cfg=CFG):
+    return recon.reconcile(cfg, PERIOD, data_dir)
 
 
-def run_with(tmp_path, **files):
+def run_with(tmp_path, cfg=CFG, **files):
     """Copy the real data, replace or append to selected files, and run. files: name -> (mode, text)."""
     for f in DATA.iterdir():
         shutil.copy(f, tmp_path / f.name)
     for name, (mode, text) in files.items():
         path = tmp_path / CFG["file_names"][name]
         path.write_text(text if mode == "replace" else path.read_text().rstrip("\r\n") + "\n" + text)
-    return run(tmp_path)
+    return run(tmp_path, cfg)
 
 
 @pytest.fixture(scope="module")
@@ -131,12 +132,56 @@ def test_tie_out_to_register(result):
 
 # --- OT rules on synthetic weeks ---
 def test_georgia_has_no_daily_ot():
-    assert recon.split_week(D(36), D("13.5"), "GA", OT)[:2] == (D(36), D(0))
+    assert recon.split_week(D(36), D("13.5"), RULES["GA"])[:2] == (D(36), D(0))
 
 
 def test_overlap_rule_counts_hours_once():
-    # Assumption: CO week of 44 hrs with a 13.5-hr day -> 4 OT (max of daily 1.5, weekly 4), not 5.5.
-    assert recon.split_week(D(44), D("13.5"), "CO", OT)[:2] == (D(40), D(4))
+    # CO week of 44 hrs with a 13.5-hr day -> 4 OT (max of daily 1.5, weekly 4), not 5.5.
+    # The larger payment applies (Colorado COMPS Order Rule 4.1.2).
+    assert recon.split_week(D(44), D("13.5"), RULES["CO"])[:2] == (D(40), D(4))
+
+
+def test_mixed_ot_causes_split(tmp_path):
+    # CO, $20/hr: wk1 40 hrs with a 13-hr day (1 daily OT), wk2 44 hrs (4 weekly OT). Payroll paid all 84 as regular.
+    # Each OT hour moved from regular adds $20 x 0.5 = $10: weekly 4 x $10 = $40 (setup), daily 1 x $10 = $10 (sync gap).
+    r = run_with(tmp_path,
+                 time_clock=("append", "E2001,Ana Cruz,DEN,2026-10-05,40,13\nE2001,Ana Cruz,DEN,2026-10-12,44,9\n"),
+                 payroll=("append", "E2001,Ana Cruz,CO,Kitchen,20,84,0,Active\n"))
+    i = issues(r, "E2001")
+    assert set(i) == {"weekly_ot", "daily_ot"}
+    assert (i["weekly_ot"]["dollar_effect"], i["daily_ot"]["dollar_effect"]) == (D("40.00"), D("10.00"))
+    assert i["weekly_ot"]["classification"] == recon.CONFIG and i["daily_ot"]["classification"] == recon.PRODUCT
+    e = emp(r, "E2001")
+    assert e["expected_pay"] - e["payroll_pay"] == D("50.00")  # the two parts add up to the full gap
+
+
+def test_overlap_week_is_weekly_not_daily(tmp_path):
+    # CO 44-hr week with a 13.5-hr day: weekly OT (4) already covers daily (1.5), so it's a setup issue only.
+    r = run_with(tmp_path,
+                 time_clock=("append", "E2005,Eli Fox,DEN,2026-10-05,44,13.5\nE2005,Eli Fox,DEN,2026-10-12,40,8\n"),
+                 payroll=("append", "E2005,Eli Fox,CO,Kitchen,20,84,0,Active\n"))
+    assert set(issues(r, "E2005")) == {"weekly_ot"}
+    assert issues(r, "E2005")["weekly_ot"]["dollar_effect"] == D("40.00")
+
+
+def test_ot_overpaid_wording(tmp_path):
+    # GA, $15/hr, 38 + 38 hrs: no OT due, but payroll paid 72 reg + 4 OT. 4 x $15 x 0.5 = $30 overpaid.
+    r = run_with(tmp_path,
+                 time_clock=("append", "E2006,Flo Day,ATL,2026-10-05,38,8\nE2006,Flo Day,ATL,2026-10-12,38,8\n"),
+                 payroll=("append", "E2006,Flo Day,GA,Kitchen,15,72,4,Active\n"))
+    i = issues(r, "E2006")
+    assert set(i) == {"ot_overpaid"}
+    assert i["ot_overpaid"]["dollar_effect"] == D("-30.00")
+    assert "paid as regular" not in i["ot_overpaid"]["reasoning"]
+
+
+def test_split_at_termination_without_files():
+    # Job 4 on its own: Dana-style weeks, terminated mid-period. No CSVs needed.
+    weeks = [dict(week_start=date(2026, 10, 5), total_hours=D(22), max_daily_hours=D(8)),
+             dict(week_start=date(2026, 10, 12), total_hours=D(18), max_daily_hours=D(8))]
+    p = dict(rate=D("16.5"), reg_hours=D(22), ot_hours=D(0), term_date=date(2026, 10, 9))
+    c = recon.compute_pay(weeks, p, RULES["CO"], lambda x: x.quantize(recon.CENT))
+    assert (c["pre_reg"], c["post_hours"], c["pre_pay"], c["exp_pay"] - c["pre_pay"]) == (D(22), D(18), D("363.00"), D("297.00"))
 
 
 # --- Paths this period's data doesn't hit ---
@@ -201,6 +246,93 @@ def test_bad_rows_excluded_and_reported(tmp_path):
     assert {("E1009", "not_allowed"), ("E1010", "invalid_row"), ("E1011", "invalid_row")} <= checks(r)
     assert any(f["emp_id"] == "E1012" and "is negative" in f["detail"] for f in r["findings"])
 
+@pytest.mark.parametrize("bad", ["nan", "NaN", "inf", "-Infinity", "sNaN"])
+def test_non_finite_numbers_rejected(tmp_path, bad):
+    r = run_with(
+        tmp_path,
+        time_clock=("append", f"E1013,V,DEN,2026-10-05,{bad},8\n"),          # bad hours
+        payroll=("append", f"E1014,U,CO,Kitchen,{bad},80,0,Active\n"),  # bad rate
+    )
+    assert {("E1013", "invalid_value"), ("E1014", "invalid_value")} <= checks(r)
+    assert not {"E1013", "E1014"} & {e["emp_id"] for e in r["employees"]}  # excluded, run didn't crash
+
+
+def test_blank_id_rejected(tmp_path):
+    r = run_with(tmp_path, time_clock=("append", ",No Id,DEN,2026-10-05,10,8\n,Also None,DEN,2026-10-05,12,8\n"))
+    assert "" not in {e["emp_id"] for e in r["employees"]}  # not merged into one made-up employee
+    assert sum(f["check"] == "invalid_value" and f["emp_id"] == "" for f in r["findings"]) == 2
+
+
+def test_payroll_id_format_names_payroll(tmp_path):
+    pr = (DATA / "payroll_register.csv").read_text().replace("E1002,", "e1002,")
+    r = run_with(tmp_path, payroll=("replace", pr))
+    i = issues(r, "E1002")["id_format"]
+    assert i["reasoning"].startswith("Payroll ID 'e1002'") and "payroll" in i["check"]
+
+
+# --- GL mapping ---
+def test_gl_duplicate_same_account_noted(tmp_path):
+    r = run_with(tmp_path, gl_mapping=("append", "DEN,Kitchen,6110\n"))
+    assert ("", "duplicate") in checks(r)
+    assert sum(e["credit"] for e in r["journal_entry"]) == D("8273.13")  # nothing else changes
+
+
+def test_gl_conflict_held_not_guessed(tmp_path):
+    # DEN FOH mapped to two accounts: Jonas ($930.00, otherwise clean) is held, not posted to a guess.
+    r = run_with(tmp_path, gl_mapping=("append", "DEN,FOH,6199\n"))
+    assert set(issues(r, "E1002")) == {"gl_conflict"}
+    assert held(r, "E1002") == [D("930.00")]
+    assert "6199" not in {e["account"] for e in r["journal_entry"]}
+
+
+# --- State rules live in one place ---
+def test_adding_a_state_in_one_place(tmp_path):
+    # Add TX to the states block only. A TX employee must appear (held for the missing GL account), not vanish.
+    cfg = copy.deepcopy(CFG)
+    cfg["states"]["TX"] = dict(locations=["DAL"], weekly_ot_hours=40, daily_ot_hours=None, ot_multiplier="1.5")
+    r = run_with(tmp_path, cfg,
+                 time_clock=("append", "E2004,Di Lee,DAL,2026-10-05,30,8\n"),
+                 payroll=("append", "E2004,Di Lee,TX,Kitchen,15,30,0,Active\n"))
+    assert "E2004" in {e["emp_id"] for e in r["employees"]}
+    assert set(issues(r, "E2004")) == {"unmapped_dept"}
+
+
+def test_two_locations_in_one_state(tmp_path):
+    # A second Colorado restaurant (BOU) with its own GL account posts there.
+    cfg = copy.deepcopy(CFG)
+    cfg["states"]["CO"]["locations"].append("BOU")
+    r = run_with(tmp_path, cfg,
+                 time_clock=("append", "E2007,Gus Ng,BOU,2026-10-05,30,8\n"),
+                 payroll=("append", "E2007,Gus Ng,CO,Kitchen,20,30,0,Active\n"),
+                 gl_mapping=("append", "BOU,Kitchen,6130\n"))
+    assert issues(r, "E2007") == {}
+    assert {e["account"]: e["debit"] for e in r["journal_entry"]}["6130"] == D("600.00")
+
+
+def test_ot_multiplier_per_state(tmp_path):
+    # A state with double-time OT: 44 hrs at $15 = 40 x 15 + 4 x 15 x 2 = $720.00.
+    cfg = copy.deepcopy(CFG)
+    cfg["states"]["GA"]["ot_multiplier"] = "2"
+    r = run_with(tmp_path, cfg,
+                 time_clock=("append", "E2008,Hal Om,ATL,2026-10-05,44,9\n"),
+                 payroll=("append", "E2008,Hal Om,GA,Kitchen,15,40,4,Active\n"))
+    assert emp(r, "E2008")["expected_pay"] == D("720.00") and issues(r, "E2008") == {}
+
+
+# --- Config ---
+def test_config_missing_setting_clear_error(tmp_path):
+    cfg = copy.deepcopy(CFG)
+    del cfg["wages_payable_account"]
+    with pytest.raises(ValueError, match="missing setting.*wages_payable_account"):
+        run(DATA, cfg)
+
+
+def test_config_location_in_two_states(tmp_path):
+    cfg = copy.deepcopy(CFG)
+    cfg["states"]["GA"]["locations"].append("DEN")
+    with pytest.raises(ValueError, match="DEN is listed under both CO and GA"):
+        run(DATA, cfg)
+
 
 def test_zero_rate_rejected(tmp_path):
     r = run_with(tmp_path, payroll=("append", "E1009,A,CO,FOH,0,10,0,Active\n"))
@@ -231,3 +363,19 @@ def test_cli_missing_period_folder_exits_cleanly(tmp_path, monkeypatch):
     shutil.copy(ROOT / "config.json", tmp_path / "config.json")
     with pytest.raises(SystemExit, match="Error: time_clock: file not found"):
         recon.main(["--period", "2026-10-19"])
+
+
+def test_cli_config_typo_exits_cleanly(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    cfg = copy.deepcopy(CFG)
+    cfg["wages_payble_account"] = cfg.pop("wages_payable_account")  # typo
+    (tmp_path / "config.json").write_text(json.dumps(cfg))
+    with pytest.raises(SystemExit, match="Error: config.json is missing setting"):
+        recon.main(["--period", "2026-10-05"])
+
+
+def test_held_heading_counts_unpriced_employees(tmp_path):
+    # A clock-only employee is held with no amount; the heading must say so rather than look complete.
+    r = run_with(tmp_path, time_clock=("append", "E1009,New Hire,DEN,2026-10-05,20,8\n"))
+    report = recon.write_outputs(r, tmp_path / "out").read_text()
+    assert "## Held out (total 1737.00 + 1 employee(s) with no rate to price them)" in report
